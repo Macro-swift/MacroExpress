@@ -18,7 +18,7 @@ jobs:
     container: ${{ matrix.image }}
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Build Swift Debug Package
         run: swift build -c debug
       - name: Build Swift Release Package
@@ -33,7 +33,7 @@ jobs:
         with:
           xcode-version: latest
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Build Swift Debug Package
         run: swift build -c debug
       - name: Build Swift Release Package
