@@ -26,14 +26,53 @@ public extension qs {
 
   private class EmptyArraySlot {}
   static let sparseArrayDefaultValue : Any = EmptyArraySlot()
-  
+
+  /// How to deal with dupes (e.g. `tag=a&tag=b`, as in checkboxes/multi-select)
+  enum Duplicates: Sendable {
+
+    /// Collect in an array: `[ "tag": [ "a", "b" ] ]`.
+    case combine
+
+    /// Keep the first value.
+    case first
+
+    /// Keep the last value.
+    case last
+  }
+
+  /**
+   * Parses a URL query string or form body w/ the bracket syntax for nested.
+   *
+   * ```swift
+   * qs.parse("a[b]=c")                     // [ "a": [ "b": "c" ] ]
+   * qs.parse("a[]=b&a[]=c")                // [ "a": [ "b", "c" ] ]
+   * qs.parse("a=b&a=c")                    // [ "a": [ "b", "c" ] ]
+   * qs.parse("a=b&a=c", duplicates: .last) // [ "a": "c" ]
+   * ```
+   *
+   * `+` becomes a space. Incompatible pairs (say a `a[name]=x` after `a=b`) are
+   * dropped.
+   *
+   * - Parameters:
+   *   - string:             The query string, w/o the leading `?`.
+   *   - separator:          Separates the pairs, `&`.
+   *   - pairSeparator:      Separates key and value, `=`.
+   *   - depth:              How deep keys may nest.
+   *   - parameterLimit:     Pairs beyond this count are ignored.
+   *   - arrayLimit:         The highest index accepted in `a[index]`.
+   *   - allowsDot:          Not supported yet.
+   *   - duplicates:         How a repeated plain key is treated (def: array).
+   *   - decodeURIComponent: Replaces the percent decoding.
+   * - Returns: The values: `String`s, arrays and `[ String : Any ]`.
+   */
   static func parse(_ string              : String,
-                    separator             : Character = "&",
-                    pairSeparator         : Character = "=",
-                    depth                 : Int       = 5,
-                    parameterLimit        : Int       = 1000,
-                    arrayLimit            : Int       = 20,
-                    allowsDot             : Bool      = false,
+                    separator             : Character  = "&",
+                    pairSeparator         : Character  = "=",
+                    depth                 : Int        = 5,
+                    parameterLimit        : Int        = 1000,
+                    arrayLimit            : Int        = 20,
+                    allowsDot             : Bool       = false,
+                    duplicates            : Duplicates = .combine,
                     decodeURIComponent dd : (( String ) -> String)? = nil)
               -> [ String : Any ]
   {
@@ -65,20 +104,36 @@ public extension qs {
         }
       }) else { continue }
 
-      _ = insert(value, along: path[...], into: parsedQV)
+      _ = insert(value, along: path[...], into: parsedQV, duplicates:duplicates)
     }
 
     return parsedQV.flatten() as? [ String : Any ] ?? [:]
   }
 
-  /// Slots keep the type of its first value.
+  /// Stores `value` at `path` below `current` and returns what the slot
+  /// holds afterwards, or `nil` if the value is incompatible (pair dropped).
   private static func insert(_      value : String,
                              along   path : ArraySlice<QueryParameterKeyPart>,
-                             into current : Any?) -> Any?
+                             into current : Any?,
+                             duplicates   : Duplicates) -> Any?
   {
     let existing = current is EmptyArraySlot ? nil : current
     guard let part = path.first else {
-      return existing == nil || existing is String ? value : nil
+      guard let existing else { return value }
+      switch duplicates {
+        case .last    : return existing is String ? value    : nil
+        case .first   : return existing is String ? existing : nil
+        case .combine :
+          if let first = existing as? String {
+            let array = RefAnyArray()
+            array.append(first)
+            array.append(value)
+            return array
+          }
+          guard let array = existing as? RefAnyArray else { return nil }
+          array.append(value)
+          return array
+      }
     }
     
     let tail = path.dropFirst()
@@ -86,8 +141,9 @@ public extension qs {
       case .key(let key):
         let child = existing == nil ? RefStringAnyDictionary()
                                     : (existing as? RefStringAnyDictionary)
-        guard let child, 
-              let next = insert(value, along: tail, into: child[key]) else 
+        guard let child,
+              let next = insert(value, along: tail, into: child[key],
+                                duplicates: duplicates) else
         {
           return nil
         }
@@ -96,19 +152,40 @@ public extension qs {
         return child
 
       case .array, .index:
-        let child = existing == nil ? RefAnyArray() : existing as? RefAnyArray
+        let child : RefAnyArray?
+      
+        if existing == nil { 
+          child = RefAnyArray() 
+        }
+        else if case .array = part, case .combine = duplicates,
+                let first = existing as? String
+        {
+          // `a=b&a[]=c`, the scalar becomes the first element
+          let array = RefAnyArray()
+          array.append(first)
+          child = array
+        }
+        else {
+          child = existing as? RefAnyArray
+        }
         guard let child else { return nil }
       
         if case .index(let index) = part {
+          // Writing to `a[1]` twice replace the value, doesn't become an array
           let slot = index < child.count ? child[index] : nil
-          guard let next = insert(value, along: tail, into: slot) else {
+          guard let next = insert(value, along: tail, into: slot,
+                                  duplicates: tail.isEmpty ? .last
+                                                           : duplicates) else
+          {
             return nil
           }
           
           child.ensureSize(index + 1, defaultValue: sparseArrayDefaultValue)
           child[index] = next
         }
-        else if let next = insert(value, along: tail, into: nil) {
+        else if let next = insert(value, along: tail, into: nil,
+                                  duplicates: duplicates)
+        {
           child.append(next)
         }
         else { return nil }
@@ -201,6 +278,7 @@ private class RefDictionary<Key : Hashable, Value>: RefTypeFlatten {
 
 // 'foo[bar][baz]=foobarbaz' -> [ "foo": [ "bar": [ "baz": "foobarbaz" ] ] ]
 // 'a[]=b&a[]=c')            -> [ "a": [ "b", "c" ] ]
+// 'a=b&a=c'                 -> [ "a": [ "b", "c" ] ]     (duplicates: .combine)
 // 'a[1]=b&a[3]=c'           -> [ "a": [ nil, "b", nil, "c" ] ]  (max: 20)
 // 'a.b=c' (allowsDot)       -> [ "a": [ "b": "c" ] ]     // NOT SUPPORTED YET
 // 'a[][b]=c'                -> [ "a": [ [ "b": "c" ] ] ]
