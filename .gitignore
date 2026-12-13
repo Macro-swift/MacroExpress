@@ -92,7 +92,7 @@ iOSInjectionProject/
 # hh
 Package.resolved
 xcuserdata
-.docker.build
+.docker.build*
 .swiftpm
 .vscode
 

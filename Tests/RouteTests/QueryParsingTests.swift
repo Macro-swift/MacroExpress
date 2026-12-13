@@ -105,14 +105,14 @@ final class QueryParsingTests: XCTestCase, @unchecked Sendable {
                    [ "first", "second", "last" ])
     
     let expected = [ "name": "kept", "other": "also-kept" ]
-    XCTAssertEqual(values["object"] as? [ String : String ], expected)
+    XCTAssertEqual(values["object"] as? [ String : String ],     expected)
     XCTAssertEqual(values["rows"] as? [ [ String : String ] ], [ expected ])
   }
 
   func testConflictingShapesKeepTheFirstShapeWithDuplicatesLast() {
     let values = qs.parse(Self.multipleTypes, duplicates: .last)
-    XCTAssertEqual(values["scalar"] as? String, "last")
-    XCTAssertEqual(values["array"] as? [ String ], [ "first", "last" ])
+    XCTAssertEqual(values["scalar"] as? String,     "last")
+    XCTAssertEqual(values["array"]  as? [ String ], [ "first", "last" ])
     
     let expected = [ "name": "kept", "other": "also-kept" ]
     XCTAssertEqual(values["object"] as? [ String : String ], expected)
@@ -126,9 +126,9 @@ final class QueryParsingTests: XCTestCase, @unchecked Sendable {
     route.get("/read/:kind") { req, _, _ in
       XCTAssertEqual(req.query["value"] as? [ String ], [ "first", "more" ])
       XCTAssertEqual(req.param("value") as? [ String ], [ "first", "more" ])
-      XCTAssertEqual(req.query["kind"] as? String, "query")
-      XCTAssertEqual(req.param("kind") as? String, "route")
-      XCTAssertEqual(req.param("tags") as? [ String ], [ "a", "b" ])
+      XCTAssertEqual(req.query["kind"]  as? String,     "query")
+      XCTAssertEqual(req.param("kind")  as? String,     "route")
+      XCTAssertEqual(req.param("tags")  as? [ String ], [ "a", "b" ])
       handled.fulfill()
     }
     let url = "/read/route?value=first&value[]=more&kind=query"

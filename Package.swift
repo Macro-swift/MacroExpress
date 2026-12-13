@@ -73,6 +73,7 @@ let package = Package(
     .testTarget(name: "RouteTests", dependencies: [
       .product(name: "MacroTestUtilities", package: "Macro"),
       .product(name: "MacroCore",          package: "Macro"),
+      .product(name: "fs",                 package: "Macro"),
       "connect", "express"
     ], swiftSettings: [ .swiftLanguageMode(.v5) ])
   ]
