@@ -87,10 +87,7 @@ public func serveStatic(_       p : String             = process.cwd(),
 {
   // Note: 'static' is a reserved word ...
   // TODO: wrapped request with originalUrl, baseUrl etc
-  let basePath : String = {
-    let resolved = path.resolve(p)
-    return resolved.isEmpty ? "/" : resolved
-  }()
+  let basePath = path.resolve(p)
 
   // options
   let options = ServeStaticOptions()
@@ -260,12 +257,8 @@ private func isInside(_ candidate: String, root: String) -> Bool {
   return isPathSeparator(c[c.index(c.startIndex, offsetBy: r.count)])
 }
 
-/// `/`, and on Windows also `\`. On POSIX `\` is a regular filename char.
+/// `/` and `path.sep` (`\` on Windows, a regular filename char on POSIX).
 @inline(__always)
 private func isPathSeparator(_ c: UInt8) -> Bool {
-  #if os(Windows)
-    return c == UInt8(ascii: "/") || c == UInt8(ascii: "\\")
-  #else
-    return c == UInt8(ascii: "/")
-  #endif
+  return c == UInt8(ascii: "/") || c == path.sep.utf8.first
 }
